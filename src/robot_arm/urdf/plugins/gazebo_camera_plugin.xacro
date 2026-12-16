@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<!--
+  gazebo_camera_plugin.xacro — Gazebo Sim RGBD 深度相机传感器插件
+
+  从 camera_flange.urdf.xacro 拆分出的 <gazebo> 传感器定义部分。
+  参考 fishbot/plugins/gazebo_sensor_plugin.xacro 的组织方式。
+
+  参数：
+    sensor_link  — 传感器挂载的参考坐标系（默认 "camera_flange_points_link"）
+    optical_link — 图像/CameraInfo 的光学系帧名（默认 "camera_flange_optical_link"）
+    topic_prefix — gz 话题前缀（默认 "/camera"）
+
+  Gazebo Sim 话题 (桥接后 ROS 侧同名):
+    /camera/image         — 彩色图 (sensor_msgs/Image)
+    /camera/depth_image   — 深度图 (sensor_msgs/Image)
+    /camera/camera_info   — 相机内参 (sensor_msgs/CameraInfo)
+    /camera/points        — 点云 (sensor_msgs/PointCloud2)
+
+  传感器规格 (Orbbec Deeyea):
+    Default simulation: 640x400 at 15 Hz; camera_config.yaml is authoritative.
+    Simulation RGB/depth share resolution and intrinsics from camera_config.yaml.
+
+  重要:
+    1. 必须用 rgbd_camera, depth_camera 只出深度图不出彩色图
+    2. 固定前缀后 gz 自动发布四个子话题
+    3. 传感器直接挂在 camera_flange_points_link 上:
+       该帧由 camera_flange.urdf.xacro 定义, 原点在镜头光心,
+       +X 就是镜头朝向 (机身系: x前 y左 z上)。
+       gz 相机默认沿自身 +X 看, 所以 <pose> 保持全零, 不需要任何旋转。
+    4. gz_frame_id 只作为图像消息的 header 标注, 设为光学系
+       (z前 x右 y下 — 计算机视觉惯例), 与 points_link 同原点、差一个旋转;
+       点云数据本身就是传感器系 (x前), bridge 里 override_frame_id
+       指向 camera_flange_points_link, 与数据完全一致。
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="gazebo_orbbec_deeyea" params="sensor_link:=camera_flange_points_link optical_link:=camera_flange_optical_link topic_prefix:=/camera">
+    <xacro:property name="camera_config" value="${xacro.load_yaml('$(find robot_arm)/configs/camera_config.yaml')}"/>
+    <!-- ================================================================ -->
+    <!-- Gazebo Sim: Orbbec Deeyea RGBD 深度相机                            -->
+    <!--                                                                  -->
+    <!-- 固定前缀后 gz 自动发布: topic_prefix/image, /depth_image,         -->
+    <!--                         /camera_info, /points                     -->
+    <!-- ================================================================ -->
+    <gazebo reference="${sensor_link}">
+      <sensor name="orbbec_deeyea" type="rgbd_camera">
+        <topic>${topic_prefix}</topic>
+        <gz_frame_id>${optical_link}</gz_frame_id>
+
+        <always_on>true</always_on>
+        <visualize>true</visualize>
+        <update_rate>${camera_config['update_rate']}</update_rate>
+
+        <!-- 参考坐标系 camera_flange_points_link 已位于镜头光心,
+             且其 +X 就是镜头朝向, 因此这里不需要平移/旋转 -->
+        <pose>0 0 0 0 0 0</pose>
+
+        <!-- Simulation parameters come from camera_config.yaml, not a hardware calibration. -->
+        <camera name="camera">
+          <horizontal_fov>${camera_config['horizontal_fov']}</horizontal_fov>     <!-- 67.9° -->
+          <image>
+            <width>${camera_config['width']}</width>
+            <height>${camera_config['height']}</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip>
+            <near>${camera_config['near']}</near>
+            <far>${camera_config['far']}</far>
+          </clip>
+        </camera>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+</robot>

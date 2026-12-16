@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 密钥：VLM API Key 写这里，绝不入库
+.env
+.env.*
+
+# 模型权重（约 39 MB，按 README 自行下载）
+weights/
+mobile_sam.pt
+*.pt
+*.pth
+*.part
+
+# 第三方仓库（含需另编译的 pointnet2/knn 与官方 checkpoint）
+third_party/
+
+# 试验输出、点云导出
+work/
+*.ply
+
+# 批量试验的过程图（单次运行的 5 张关键图保留并提交）
+src/mycobot_vlm_grasp/images/trial_*
+
+# ROS 2 工作空间构建产物（若在本工作空间 colcon build）
+build/
+install/
+log/
+COLCON_IGNORE
+
+# MuJoCo 缓存
+.mujoco/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store

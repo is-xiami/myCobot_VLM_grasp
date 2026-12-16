@@ -1,0 +1,78 @@
+<?xml version="1.0"?>
+<!--
+  mycobot.ros2_control.xacro — gz_ros2_control 硬件接口 + Gazebo 插件
+
+  作用:
+    1. 用 gz_ros2_control/GazeboSimSystem 接管 6 个转动关节,
+       让控制器能"握住"关节, 机械臂不会再在重力下自然下垂
+    2. joint_state_broadcaster 会把真实关节角发布到 /joint_states,
+       robot_state_publisher 算出的 TF 与 Gazebo 中的物理姿态一致
+       (之前用 joint_state_publisher 发 0 值, 与掉下来的实际姿态不一致,
+        点云在 RViz 里就会出现在错误的位置/方向)
+
+  控制器参数文件: configs/ros2_controllers.yaml
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="mycobot_ros2_control">
+
+    <ros2_control name="GazeboSimSystem" type="system">
+      <hardware>
+        <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+      </hardware>
+
+      <!-- 每个转动关节: 位置命令 + 位置/速度状态 -->
+      <xacro:macro name="arm_joint" params="name">
+        <joint name="${name}">
+          <command_interface name="position"/>
+          <state_interface name="position"/>
+          <state_interface name="velocity"/>
+        </joint>
+      </xacro:macro>
+
+      <xacro:arm_joint name="joint2_to_joint1"/>
+      <xacro:arm_joint name="joint3_to_joint2"/>
+      <xacro:arm_joint name="joint4_to_joint3"/>
+      <xacro:arm_joint name="joint5_to_joint4"/>
+      <xacro:arm_joint name="joint6_to_joint5"/>
+      <xacro:arm_joint name="joint6output_to_joint6"/>
+
+      <!-- 夹爪: 1 个主动关节 + 5 个 mimic 手指关节
+           - gripper_controller 是唯一主动关节, 给它位置命令接口, 由
+             gripper_controller (JointGroupPositionController) 控制;
+           - 其余 5 个手指关节在 URDF 里写了 <mimic>, gz_ros2_control
+             会在每个控制周期按 multiplier/offset 自动用速度指令让它们
+             跟随主关节, 所以这里只需要状态接口;
+           - 这些关节都必须列在 ros2_control 里, 否则
+             joint_state_broadcaster 不会发布其状态, robot_state_publisher
+             就缺少 gripper_* 的 TF (之前夹爪 TF 链断裂就是这个原因)。 -->
+      <joint name="gripper_controller">
+        <command_interface name="position"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+
+      <xacro:macro name="gripper_finger_joint" params="name">
+        <joint name="${name}">
+          <state_interface name="position"/>
+          <state_interface name="velocity"/>
+        </joint>
+      </xacro:macro>
+
+      <xacro:gripper_finger_joint name="gripper_base_to_gripper_left2"/>
+      <xacro:gripper_finger_joint name="gripper_left3_to_gripper_left1"/>
+      <xacro:gripper_finger_joint name="gripper_base_to_gripper_right3"/>
+      <xacro:gripper_finger_joint name="gripper_base_to_gripper_right2"/>
+      <xacro:gripper_finger_joint name="gripper_right3_to_gripper_right1"/>
+    </ros2_control>
+
+    <!-- 注意: 不要加 <ros><namespace> 之类, 保持默认 /controller_manager -->
+    <gazebo>
+      <plugin filename="gz_ros2_control-system"
+              name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>$(find robot_arm)/configs/ros2_controllers.yaml</parameters>
+      </plugin>
+    </gazebo>
+
+  </xacro:macro>
+</robot>

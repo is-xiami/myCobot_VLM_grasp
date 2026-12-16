@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<!--
+  camera_flange.urdf.xacro — 摄像头法兰组件 (仅 URDF 结构)
+
+  myCobot AI Kit 3D Edition 原配 Orbbec Deeyea 深度相机支架。
+  Gazebo Sim 传感器部分已拆分到 urdf/plugins/gazebo_camera_plugin.xacro
+
+  参数：
+    attach_link  — 挂到哪个 link 上（默认 "joint6_flange"）
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find robot_arm)/urdf/common_inertia.xacro"/>
+
+  <xacro:macro name="camera_flange" params="attach_link:=joint6_flange">
+
+    <link name="camera_flange">
+      <!-- 相机支架视觉 & 碰撞 -->
+      <visual>
+        <origin xyz="0.024 -0.008 0.0" rpy="0 3.14159 0"/>
+        <geometry>
+          <mesh filename="${mesh_root}/sensors/camera_flange.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.024 -0.008 0.0" rpy="0 3.14159 0"/>
+        <geometry>
+          <mesh filename="${mesh_root}/collision/camera_flange_meters.stl"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${attach_link}_to_camera_flange" type="fixed">
+      <parent link="${attach_link}"/>
+      <child link="camera_flange"/>
+      <origin xyz="0 0 0.01" rpy="1.579 0 0"/>
+    </joint>
+
+    <!-- 光学 TF 帧 (z前、x右、y下 — 计算机视觉惯例)
+         光心 (0.0415, 0, 0.002) 与镜头朝向 (+Y) 由 camera_flange.dae 解析得到,
+         与 gazebo_camera_plugin.xacro 里传感器 <pose> 完全一致 -->
+    <link name="camera_flange_optical_link"></link>
+    <joint name="camera_flange_to_optical" type="fixed">
+      <parent link="camera_flange"/>
+      <child link="camera_flange_optical_link"/>
+      <origin xyz="0.0415 0 0.002" rpy="-1.5708 0 0"/>
+    </joint>
+
+    <!-- 传感器基准帧 / 点云 TF 帧 (机身系: x前、y左、z上)
+         原点在镜头光心 (0.0415, 0, 0.002), +X 就是镜头朝向。
+         Gazebo 相机传感器直接挂在这个帧上 (pose 全零, 无需旋转);
+         gz 点云数据也是该机身系, bridge 的 override_frame_id 指向它。 -->
+    <link name="camera_flange_points_link"></link>
+    <joint name="camera_flange_to_points" type="fixed">
+      <parent link="camera_flange"/>
+      <child link="camera_flange_points_link"/>
+      <origin xyz="0.0415 0 0.002" rpy="0 0 1.5708"/>
+    </joint>
+
+  </xacro:macro>
+</robot>

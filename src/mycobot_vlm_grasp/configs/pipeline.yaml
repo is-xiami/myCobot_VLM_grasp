@@ -1,0 +1,103 @@
+# VLM 指令驱动抓取流水线参数
+# 所有长度单位为米，角度单位为弧度。
+
+scene:
+  model_path: assets/mycobot_scene.xml   # tools/build_mjcf.py 生成
+  camera: wrist_cam                      # 末端相机，复现旧项目 camera_flange_optical_link 的机位
+  camera_znear_m: 0.10                   # 与旧项目 camera_config.yaml 的 near 一致
+  image_width: 640
+  image_height: 480
+
+robot:
+  tcp_site: tcp
+  home_qpos: [0.61, 0.68, -1.53, -0.71, 0.0, 2.18]   # 6 个臂关节待机角（由 IK 求得，夹爪朝下停在桌面上方）
+  gripper_open: 0.12          # 主关节张开位（内夹持面约 44 mm）
+  gripper_close: -0.33        # 闭合位（约 26 mm，30 mm 方块需要过盈量）
+  gripper_settle_steps: 400   # 每个开合步的稳定步数（Δt=2ms -> 0.8 s）
+  arm_kp: 120.0               # 轨迹跟踪刚度，对应 MJCF 里的 position actuator
+
+motion:
+  movej_duration: 2.0         # 关节空间 quintic 段时长
+  cartesian_speed: 0.04       # 直线笛卡尔段速度 (m/s)
+  ik_max_iter: 200
+  ik_tol_pos: 0.0005
+  ik_tol_rot: 0.01
+
+grasp:
+  pregrasp_height: 0.07       # 预抓取点：沿接近方向后退 7 cm
+  approach_height: 0.008      # 接近段：夹持面中心与 TCP 的偏移补偿
+  lift_height: 0.06           # 抓取后抬升高度
+  max_gripper_width: 0.045    # 可用于过滤过宽物体的抓取候选
+  min_gripper_width: 0.015
+  opening_clearance: 0.001    # 开口估计的安全余量：两指不要贴着物体表面闭合
+  vertical_angle_limit_deg: 30.0   # 只接受接近方向与竖直向下夹角 30° 内的候选
+
+detector:
+  type: graspnet              # graspnet | geometric
+  fallback_to_geometric: true # GraspNet 跑不起来（无 GPU / 扩展未编译 / 缺权重）时自动用几何法
+
+graspnet:
+  root: "third_party/graspnet-baseline"                                 # 相对 vlm_grasp_ws
+  checkpoint: "third_party/graspnet-baseline/checkpoints/checkpoint-rs.tar"
+  num_point: 20000            # 与官方 demo 一致的点数（不足时有放回重采样）
+  num_view: 300               # 与官方 checkpoint 对应的视角数
+  min_score: 0.1              # 置信度下限
+  nms_translation_m: 0.03     # NMS：位置阈值（与 graspnetAPI 默认一致）
+  nms_rotation_deg: 30.0      # NMS：姿态阈值
+  target_margin_m: 0.02       # 抓取接触点距目标物体点云的最大距离
+  max_candidates: 20
+  seed: 0                     # 点云采样随机种子，保证实验可复现
+
+perception:
+  depth_min: 0.10             # 有效深度范围
+  depth_max: 2.00
+  bbox_padding_ratio: 0.15    # VLM 返回 bbox 外扩比例，避免切掉物体边缘
+  mask_erode_px: 1
+
+sam:
+  enabled: true               # 用 SAM 把 bbox 精修为贴合轮廓的掩码
+  model: "weights/mobile_sam.pt"   # 相对包根解析；首次需手动下载（见 README）
+  device: "cpu"               # 无 GPU，CPU 推理约 0.2~0.5 s/帧
+  min_area_ratio: 0.002       # 掩码面积占比过低视为分割失败，退回 bbox 掩码
+
+pointcloud:
+  voxel_size: 0.003           # 体素降采样边长 (m)，0 表示不降采样
+  table_margin: 0.004         # 高于桌面多少米才算物体点
+  outlier_percentile: [1.0, 99.0]   # 按到质心距离分位裁剪离群点
+  save_dir: ""                # 填目录则每次抓取保存一份 .ply
+
+images:
+  enabled: true               # 保存过程关键图片（目标框/掩码/点云/抓取/抬升）
+  dir: "images"               # 相对包根；批量试验会加 trial_XX_ 前缀
+  lift_camera: "external_cam"  # 抬升瞬间用外部第三视角，末端相机看不到自己夹住的物体
+
+vlm:
+  enabled: true
+  base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"   # OpenAI 兼容端点
+  model: "qwen3-vl-plus"                 # 当前百炼账号可用：qwen3-vl-plus（旧 qwen-vl-plus 已下线）
+  api_key_env: "DASHSCOPE_API_KEY"      # 从环境变量读取，禁止写死
+  temperature: 0.1
+  timeout_s: 30.0
+  # 没有 API Key / 请求失败时自动退化为离线规则解析（按颜色匹配）
+
+offline_parser:
+  color_keywords:
+    红: red
+    红色: red
+    绿: green
+    绿色: green
+    蓝: blue
+    蓝色: blue
+    red: red
+    green: green
+    blue: blue
+  hsv_ranges:
+    red:   [[0, 120, 60], [10, 255, 255]]
+    green: [[40, 80, 60], [85, 255, 255]]
+    blue:  [[95, 120, 60], [130, 255, 255]]
+
+experiment:
+  trials: 30
+  output_path: ../work/vlm_phase1/trials.json
+  randomize_xy_m: 0.015      # 方块随机化幅度
+  randomize_yaw: true

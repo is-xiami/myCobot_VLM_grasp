@@ -1,0 +1,68 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="mycobot_280_m5">
+
+  <!-- ==================== xacro 参数 ==================== -->
+  <!-- 用来定义xacro参数，可在运行xacro时指定参数值 -->
+  <xacro:arg name="with_inertial" default="false"/>
+  <!-- root 偏移: 整个机械臂相对 world 往上/下挪, 正值抬起 -->
+  <xacro:arg name="root_z_offset" default="0.03"/>
+
+  <!--
+    mycobot_280_m5.urdf.xacro - MyCobot 280 M5 assembly entry
+
+    Reference: fishbot.urdf.xacro style:
+      include all components then comment or uncomment to configure
+
+    Usage:
+      xacro mycobot_280_m5.urdf.xacro -o mycobot_280_m5.urdf
+      xacro mycobot_280_m5.urdf.xacro with_inertial:=true -o mycobot_sim.urdf
+  -->
+
+  <!-- ====== Include all components ====== -->
+  <xacro:include filename="$(find robot_arm)/urdf/robot/mycobot_body.urdf.xacro"/>
+  <xacro:include filename="$(find robot_arm)/urdf/end_effectors/camera_flange.urdf.xacro"/>
+  <xacro:include filename="$(find robot_arm)/urdf/end_effectors/pump.urdf.xacro"/>
+  <xacro:include filename="$(find robot_arm)/urdf/end_effectors/adaptive_gripper.urdf.xacro"/>
+  <xacro:include filename="$(find robot_arm)/urdf/end_effectors/env_cover.urdf.xacro"/>
+  <!-- Gazebo 插件 (传感器/控制等) -->
+  <xacro:include filename="$(find robot_arm)/urdf/plugins/gazebo_camera_plugin.xacro"/>
+  <xacro:include filename="$(find robot_arm)/urdf/plugins/mycobot.ros2_control.xacro"/>
+
+  <!-- ====== Virtual world link ====== -->
+  <link name="world"/>
+
+  <!-- ====== Assemble body ====== -->
+  <xacro:mycobot_body
+    root_link="world"
+    root_xyz="0 0 $(arg root_z_offset)"
+    root_rpy="0 0 0"
+    with_inertial="$(arg with_inertial)"
+  />
+
+  <!-- ============================================================
+       End effector modules - uncomment lines below to enable
+       Pump needs two attachment points: base_link (on base) + tip_link
+       ============================================================ -->
+
+<!-- camera flange (mesh 存在, 可直接启用) -->
+  <xacro:camera_flange attach_link="joint6_flange"/>
+
+  <!-- Gazebo Sim: Orbbec Deeyea RGBD 深度相机传感器插件 -->
+  <xacro:gazebo_orbbec_deeyea sensor_link="camera_flange_points_link" optical_link="camera_flange_optical_link"/>
+
+  <!-- adaptive gripper (link/joint 完整, TF 链路通; mesh 放进去后自动显示) -->
+  <xacro:adaptive_gripper attach_link="joint6_flange"/>
+
+  <!-- pump (attach head directly to flange) -->
+  <!-- <xacro:pump base_link="g_base" tip_link="joint6_flange"/> -->
+
+  <!-- pump (attach head to camera flange - need camera_flange enabled first) -->
+  <!-- <xacro:pump base_link="g_base" tip_link="camera_flange"/> -->
+
+  <!-- env cover (mycobot_ai version, protective shell at joint1) -->
+  <!-- <xacro:env_cover attach_link="joint1"/> -->
+
+  <!-- ====== ros2_control: 6 轴位置控制 + /joint_states 发布 ====== -->
+  <xacro:mycobot_ros2_control/>
+
+</robot>

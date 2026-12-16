@@ -1,0 +1,51 @@
+# ros2_control 控制器配置 (由 gz_ros2_control 在 Gazebo 内加载)
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+
+    # 把 Gazebo 里的真实关节状态发布到 /joint_states
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    # 六轴机械臂位置控制 (轨迹控制器, 也用来"保持"初始姿态)
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+    # 夹爪开合: 只控制主动关节 gripper_controller,
+    # 另外 5 个手指关节由 gz_ros2_control 按 URDF mimic 自动联动。
+    # 注意: 控制器名不能与关节名相同 (都叫 gripper_controller 会被
+    # controller_manager 误判为链式控制器的引用接口, 导致激活失败)
+    gripper_position_controller:
+      type: position_controllers/JointGroupPositionController
+
+
+arm_controller:
+  ros__parameters:
+    joints:
+      - joint2_to_joint1
+      - joint3_to_joint2
+      - joint4_to_joint3
+      - joint5_to_joint4
+      - joint6_to_joint5
+      - joint6output_to_joint6
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
+    allow_partial_joints_goal: true
+
+
+# 夹爪 (具身智能研究常用的直接位置控制接口):
+#   话题: /gripper_position_controller/commands
+#   类型: std_msgs/msg/Float64MultiArray, 数组只有 1 个元素 = 主关节角度 (rad)
+#   当前仿真范围: [-0.45, 0.15] (非实机规格), 示例: ros2 topic pub /gripper_position_controller/commands \
+#         std_msgs/msg/Float64MultiArray "{data: [0.1]}"
+#   抓取 3 cm 物体时闭合目标约 -0.32 rad (内夹持面间距约 26.6 mm);
+#   实际角度会被物体挡住, 停在物体宽度对应的角度, 不应把 -0.45 当空载行程使用。
+#   其余 5 个手指关节由 gz_ros2_control 的 mimic 机制自动跟随主关节
+gripper_position_controller:
+  ros__parameters:
+    joints:
+      - gripper_controller

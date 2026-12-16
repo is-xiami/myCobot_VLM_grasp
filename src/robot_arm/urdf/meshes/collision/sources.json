@@ -1,0 +1,102 @@
+[
+  {
+    "source": "adaptive_gripper/gripper_base.dae",
+    "collision": "collision/gripper_base_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.057999998331069946,
+      0.0622332114726305,
+      0.05090000294148922
+    ]
+  },
+  {
+    "source": "adaptive_gripper/gripper_left1.dae",
+    "collision": "collision/gripper_left1_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.02443573623895645,
+      0.05819414742290974,
+      0.02066660299897194
+    ]
+  },
+  {
+    "source": "adaptive_gripper/gripper_left2.dae",
+    "collision": "collision/gripper_left2_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.035923784715123475,
+      0.024293439462780952,
+      0.02000000001862645
+    ]
+  },
+  {
+    "source": "adaptive_gripper/gripper_left3.dae",
+    "collision": "collision/gripper_left3_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.04503069038037211,
+      0.033531688153743744,
+      0.004999999888241291
+    ]
+  },
+  {
+    "source": "adaptive_gripper/gripper_right1.dae",
+    "collision": "collision/gripper_right1_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.02443557232618332,
+      0.058194203302264214,
+      0.02066660299897194
+    ]
+  },
+  {
+    "source": "adaptive_gripper/gripper_right2.dae",
+    "collision": "collision/gripper_right2_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.03571928397286683,
+      0.024675823748111725,
+      0.02000000001862645
+    ]
+  },
+  {
+    "source": "adaptive_gripper/gripper_right3.dae",
+    "collision": "collision/gripper_right3_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.044970757560804486,
+      0.033927859738469124,
+      0.004999999888241291
+    ]
+  },
+  {
+    "source": "end_effectors/pump_box.dae",
+    "collision": "collision/pump_box_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.07199999690055847,
+      0.03700000047683716,
+      0.052000001072883606
+    ]
+  },
+  {
+    "source": "sensors/camera_flange.dae",
+    "collision": "collision/camera_flange_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.08296509087085724,
+      0.01600000075995922,
+      0.03396509028971195
+    ]
+  },
+  {
+    "source": "body/G_base.dae",
+    "collision": "collision/G_base_meters.stl",
+    "scale": 0.001,
+    "extent_m": [
+      0.1499999761581421,
+      0.10998744145035744,
+      0.03200000151991844
+    ]
+  }
+]

@@ -1,0 +1,63 @@
+<?xml version="1.0"?>
+<!--
+  pump.urdf.xacro — 真空吸附气泵组件
+
+  包含：
+    - pump_box ：气泵主机，固定在底座侧面
+    - pump_head：吸盘头，固定在机械臂末端
+
+  两种安装方式都支持：
+    1. 吸盘头直接挂 joint6_flange（基础版 + pump）
+    2. 吸盘头挂 camera_flange 上方（基础版 + camera_flange + pump）
+
+  参数：
+    base_link — 气泵主机挂到哪个底座 link（默认 "g_base"）
+    tip_link  — 吸盘头挂到哪个末端 link（默认 "joint6_flange"）
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find robot_arm)/urdf/common_inertia.xacro"/>
+
+  <xacro:macro name="pump" params="base_link:=g_base tip_link:=joint6_flange">
+
+    <!-- 气泵主机（挂底座侧面） -->
+    <link name="pump_box">
+      <visual>
+        <origin xyz="0.0 -0.15 -0.0" rpy="1.5708 3.14159 0"/>
+        <geometry>
+          <mesh filename="${mesh_root}/end_effectors/pump_box.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.0 0 -0.03" rpy="0 0 1.5708"/>
+        <geometry>
+          <mesh filename="${mesh_root}/collision/pump_box_meters.stl"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${base_link}_to_pump_box" type="fixed">
+      <parent link="${base_link}"/>
+      <child link="pump_box"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+
+
+    <!-- 吸盘头（挂末端） -->
+    <link name="pump_head">
+      <visual>
+        <origin xyz="0.0 0.008 0.009" rpy="1.5708 0 0"/>
+        <geometry>
+          <mesh filename="${mesh_root}/end_effectors/pump_head.dae"/>
+        </geometry>
+      </visual>
+      <!-- 注意：原始 with_pump.urdf 中 pump_head 没有 collision -->
+    </link>
+
+    <joint name="${tip_link}_to_pump_head" type="fixed">
+      <parent link="${tip_link}"/>
+      <child link="pump_head"/>
+      <origin xyz="0 0 0.01" rpy="1.579 0 0"/>
+    </joint>
+
+  </xacro:macro>
+</robot>

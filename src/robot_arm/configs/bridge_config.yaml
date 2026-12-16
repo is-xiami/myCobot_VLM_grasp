@@ -1,0 +1,34 @@
+# ros_gz_bridge 桥接配置 (GZ -> ROS)
+#
+# 用法: parameter_bridge 节点通过参数 config_file 加载本文件
+#
+# 说明:
+#   - clock:        仿真时间同步
+#   - camera/*:     Orbbec Deeyea RGBD 深度相机 (gz 话题前缀 /camera)
+#   - direction:    GZ_TO_ROS 表示 gz 话题 -> ROS 话题
+#   - 点云 /camera/points 单独一份配置 (见 bridge_points_config.yaml),
+#     因为它需要 override_frame_id=camera_flange, 不能和图像共用同一节点
+
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "gz.msgs.Clock"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/camera/image"
+  gz_topic_name: "/camera/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/camera/depth_image"
+  gz_topic_name: "/camera/depth_image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/camera/camera_info"
+  gz_topic_name: "/camera/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "gz.msgs.CameraInfo"
+  direction: GZ_TO_ROS

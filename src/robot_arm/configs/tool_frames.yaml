@@ -1,0 +1,25 @@
+planning_tip: gripper_tcp
+reference: nominal_inner_pad_midpoint
+parent: gripper_base
+reference_joint: gripper_controller
+reference_position_rad: 0.0
+xyz:
+- -0.0006074360555465667
+- 0.06117255675110944
+- -0.008199999906109909
+rpy:
+- -1.5707963267948966
+- 0.0
+- 0.0
+axes:
+  x: left_pad_toward_right_pad
+  z: approach_forward_from_gripper_base
+  y: completes_right_handed_frame
+source: largest_distal_inward_pad_facets_in_meter_collision_meshes
+hardware_calibrated: false
+opening_compensation:
+  axis_in_gripper_base: y
+  formula: -0.027*sin(q) + 0.016*(cos(q)-1)
+  max_sampled_offset_m:
+  - -0.004214492329810503
+  - 0.010151223058646046

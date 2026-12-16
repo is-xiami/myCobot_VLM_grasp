@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.8)
+project(robot_arm_mesh_tools)
+find_package(ament_cmake REQUIRED)
+find_package(geometric_shapes REQUIRED)
+add_executable(export_collision_mesh export_collision_mesh.cpp)
+ament_target_dependencies(export_collision_mesh geometric_shapes)

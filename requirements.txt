@@ -1,0 +1,17 @@
+# myCobot 280 M5 自然语言指令抓取（MuJoCo + VLM）
+#
+# 环境：Python 3.10（conda 环境 vlm_grasp）
+# 安装：pip install -r requirements.txt
+#
+# 注意：本链路不依赖 ROS 2；src/ 下的 robot_arm 等包只作为模型来源，
+# 编译它们需要 ROS 2 Jazzy，无法用 pip 安装。
+
+mujoco==3.3.1
+numpy==1.26.4          # 不要升到 2.x，与 opencv 4.11 的组合已验证
+opencv-python>=4.11
+PyYAML>=6.0
+openai>=1.40           # 只用 OpenAI 兼容的多模态接口（DashScope）
+pillow>=10.0
+matplotlib>=3.8        # 点云 / 抓取过程图
+trimesh>=4.0           # 仅 tools/convert_meshes.py（DAE -> STL）
+ultralytics>=8.4       # MobileSAM 分割，会自动带入 torch（约 1.5 GB）

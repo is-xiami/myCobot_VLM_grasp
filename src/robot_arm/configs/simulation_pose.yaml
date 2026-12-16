@@ -1,0 +1,7 @@
+# Pose of the model-local URDF root in Gazebo global coordinates.
+x: 0.3
+y: 0.0
+z: 0.75
+roll: 0.0
+pitch: 0.0
+yaw: 0.0

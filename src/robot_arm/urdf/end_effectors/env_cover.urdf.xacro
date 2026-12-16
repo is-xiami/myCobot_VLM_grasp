@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!--
+  env_cover.urdf.xacro — mycobot_ai 视觉外壳（joint1 处的保护罩）
+
+  原始来源：mycobot_with_vision.urdf 中的 env link
+  用途：mycobot_ai 版本在 joint1 内置了摄像头，此外壳罩住摄像头保护内部结构。
+
+  参数：
+    attach_link — 挂到哪个 link 上（默认 "joint1"）
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find robot_arm)/urdf/common_inertia.xacro"/>
+
+  <xacro:macro name="env_cover" params="attach_link:=joint1">
+
+    <link name="env">
+      <visual>
+        <origin xyz="0 0 -0.02" rpy="1.5708 0 -1.5708"/>
+        <geometry>
+          <mesh filename="${mesh_root}/end_effectors/suit_env.dae"/>
+        </geometry>
+      </visual>
+      <!-- 注意：原始 URDF 中 env 没有 collision，只有 visual -->
+    </link>
+
+    <joint name="${attach_link}_to_env_cover" type="fixed">
+      <parent link="${attach_link}"/>
+      <child link="env"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+
+  </xacro:macro>
+</robot>

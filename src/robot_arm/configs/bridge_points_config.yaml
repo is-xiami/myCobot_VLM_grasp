@@ -1,0 +1,17 @@
+# ros_gz_bridge 点云桥接配置 (GZ -> ROS)
+#
+# 单独一份的原因:
+#   gz rgbd_camera 的 PointCloudPacked 数据是机身系 (x前、y左、z上),
+#   数据原点在传感器 <pose> 处 (即成像点/光心, 相对 camera_flange 偏移 0.05 0 0.01)。
+#   若直接沿用 gz_frame_id (光学系 z前x右y下), 点云会整体转 90° (地面变竖直);
+#   若挂到 camera_flange 本身, 姿态对了但原点少了 0.05 0 0.01 的偏移。
+#   正确做法: override_frame_id 指向 camera_flange_points_link
+#   (在 camera_flange.urdf.xacro 中定义, 位置与传感器 <pose> 完全重合, 姿态为机身系)。
+#   override_frame_id 是节点级参数, 会作用于该节点所有消息,
+#   因此点云不能和图像/CameraInfo 放在同一个节点里。
+
+- ros_topic_name: "/camera/points"
+  gz_topic_name: "/camera/points"
+  ros_type_name: "sensor_msgs/msg/PointCloud2"
+  gz_type_name: "gz.msgs.PointCloudPacked"
+  direction: GZ_TO_ROS

@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(robot_arm_cad_properties LANGUAGES CXX)
+find_package(OpenCASCADE REQUIRED)
+add_executable(step_properties step_properties.cpp)
+target_include_directories(step_properties PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+target_link_libraries(step_properties PRIVATE TKSTEP TKSTEPBase TKSTEPAttr TKXSBase TKBRep TKPrim TKTopAlgo TKG3d TKMath TKernel)

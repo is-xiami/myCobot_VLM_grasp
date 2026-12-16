@@ -1,0 +1,128 @@
+<?xml version="1.0"?>
+<!--
+  common_inertia.xacro — 通用惯性计算宏
+
+  提供标准几何体的 inertia 块宏，参数化质量和尺寸即可自动计算惯性张量。
+  公式来自刚体惯性矩阵标准公式，原点默认在几何中心。
+
+  宏列表：
+    box_inertia(m, xyz)           — 长方体，xyz="长 宽 高"（半尺寸自动算）
+    cylinder_inertia(m, r, h)     — 圆柱体，r 半径，h 高度
+    sphere_inertia(m, r)          — 球体，r 半径
+    point_inertia(m, xyz)         — 质点/点状件，xyz 是质心偏移
+    zero_inertia()                — 零占位（纯显示用）
+
+  常量（mycobot 相关）：
+    mesh_root — 网格文件根路径
+    j1~j6_limit — 各关节限位
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============ 全局变量只要引用该xacro即可使用 =========== -->
+  <xacro:property name="mesh_root" value="file://$(find robot_arm)/urdf/meshes"/>
+
+  <xacro:property name="j1_limit_lower" value="-2.9321"/>
+  <xacro:property name="j1_limit_upper" value=" 2.9321"/>
+  <xacro:property name="j2_limit_lower" value="-2.4434"/>
+  <xacro:property name="j2_limit_upper" value=" 2.4434"/>
+  <xacro:property name="j3_limit_lower" value="-2.6179"/>
+  <xacro:property name="j3_limit_upper" value=" 2.6179"/>
+  <xacro:property name="j4_limit_lower" value="-2.6179"/>
+  <xacro:property name="j4_limit_upper" value=" 2.6179"/>
+  <xacro:property name="j5_limit_lower" value="-2.7052"/>
+  <xacro:property name="j5_limit_upper" value=" 2.7925"/>
+  <xacro:property name="j6_limit_lower" value="-3.14159"/>
+  <xacro:property name="j6_limit_upper" value=" 3.14159"/>
+
+  <!-- ==================== 通用惯性宏 ==================== -->
+
+  <!--
+    长方体（中心在原点）
+    质量 m，尺寸 x, y, z （全尺寸，单位米）
+    公式：Ixx = m/12 * (y² + z²), Iyy = m/12 * (x² + z²), Izz = m/12 * (x² + y²)
+  -->
+  <xacro:macro name="box_inertia" params="m x y z">
+    <inertial>
+      <mass value="${m}"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia
+        ixx="${m/12 * (y*y + z*z)}" ixy="0" ixz="0"
+        iyy="${m/12 * (x*x + z*z)}" iyz="0"
+        izz="${m/12 * (x*x + y*y)}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!--
+    圆柱体（中心在原点，长轴沿 z 轴）
+    质量 m，半径 r，高度 h
+    公式：Ixx = Iyy = m/12 * (3r² + h²), Izz = m/2 * r²
+  -->
+  <xacro:macro name="cylinder_inertia" params="m r h">
+    <inertial>
+      <mass value="${m}"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia
+        ixx="${m/12 * (3*r*r + h*h)}" ixy="0" ixz="0"
+        iyy="${m/12 * (3*r*r + h*h)}" iyz="0"
+        izz="${m/2 * r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!--
+    球体（中心在原点）
+    质量 m，半径 r
+    公式：Ixx = Iyy = Izz = 2m/5 * r²
+  -->
+  <xacro:macro name="sphere_inertia" params="m r">
+    <inertial>
+      <mass value="${m}"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia
+        ixx="${2*m/5 * r*r}" ixy="0" ixz="0"
+        iyy="${2*m/5 * r*r}" iyz="0"
+        izz="${2*m/5 * r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!--
+    质点/点状零件（质量集中在质心点）
+    质量 m，质心相对 link 原点的偏移 x, y, z
+    注意：质点没有固有转动惯量，这里给一个极小占位值避免数值异常
+  -->
+  <xacro:macro name="point_inertia" params="m x y z">
+    <inertial>
+      <mass value="${m}"/>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
+      <inertia
+        ixx="${m*0.001}" ixy="0" ixz="0"
+        iyy="${m*0.001}" iyz="0"
+        izz="${m*0.001}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- 零占位（纯显示用，不参与物理） -->
+  <xacro:macro name="zero_inertia">
+    <inertial>
+      <mass value="0.0"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia
+        ixx="0" ixy="0" ixz="0"
+        iyy="0" iyz="0"
+        izz="0"/>
+    </inertial>
+  </xacro:macro>
+
+
+  <!-- Reproducible simulation estimates; masses are legacy assumptions. -->
+  <xacro:property name="inertial_estimates" value="${xacro.load_yaml('$(find robot_arm)/configs/inertial_estimates.yaml')}"/>
+  <xacro:macro name="estimated_link_inertia" params="link">
+    <xacro:property name="estimate" value="${inertial_estimates['links'][link]}"/>
+    <inertial>
+      <mass value="${estimate['mass']}"/>
+      <origin xyz="${estimate['xyz'][0]} ${estimate['xyz'][1]} ${estimate['xyz'][2]}" rpy="0 0 0"/>
+      <inertia ixx="${estimate['ixx']}" ixy="${estimate['ixy']}" ixz="${estimate['ixz']}"
+               iyy="${estimate['iyy']}" iyz="${estimate['iyz']}" izz="${estimate['izz']}"/>
+    </inertial>
+  </xacro:macro>
+
+</robot>
