@@ -26,10 +26,11 @@ class InitialObservationTest(unittest.TestCase):
             frames.append(rgb.copy())
             return None
 
-        with patch.object(self.pipeline.vlm, "select", side_effect=observe), \
+        # 双角色接口下，VLM 拿到首帧的入口是 select_task
+        with patch.object(self.pipeline.vlm, "select_task", side_effect=observe), \
                 patch.object(self.pipeline.offline, "select", return_value=None):
             records = [
-                self.pipeline.run("抓取蓝色方块", seed=seed, log=lambda _: None)
+                self.pipeline.run("抓取紫色方块", seed=seed, log=lambda _: None)
                 for seed in (*range(10), 0)
             ]
 
@@ -56,7 +57,7 @@ class InitialObservationTest(unittest.TestCase):
         env = self.pipeline.env
         _, depth = env.render_rgbd()
         xyz = env.depth_to_world(depth)
-        center = env.object_position("cube_blue")
+        center = env.object_position("cube_purple")
         distances = np.linalg.norm(xyz - center, axis=-1)
         above_table = xyz[..., 2] > self.pipeline.table_z + 0.005
         self.assertGreater(np.count_nonzero((distances < 0.028) & above_table), 100)
@@ -65,7 +66,7 @@ class InitialObservationTest(unittest.TestCase):
         with (patch("mycobot_vlm_grasp.pipeline.randbits", side_effect=[7, 13]),
               patch.object(self.pipeline.offline, "select", return_value=None)):
             first, second = [
-                self.pipeline.run("抓取蓝色方块", log=lambda _: None) for _ in range(2)
+                self.pipeline.run("抓取紫色方块", log=lambda _: None) for _ in range(2)
             ]
         self.assertEqual((first.seed, second.seed), (7, 13))
         self.assertNotEqual(first.observed_positions, second.observed_positions)

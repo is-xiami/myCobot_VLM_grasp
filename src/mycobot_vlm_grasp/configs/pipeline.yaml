@@ -32,6 +32,22 @@ grasp:
   opening_clearance: 0.001    # 开口估计的安全余量：两指不要贴着物体表面闭合
   vertical_angle_limit_deg: 30.0   # 只接受接近方向与竖直向下夹角 30° 内的候选
 
+place:
+  enabled: false              # true 时每次运行都走完整抓放；单次可用 --place 临时开启
+  zone_geom: blue_zone        # 场景里的放置区 geom（tools/build_mjcf.py 生成）
+  zone_source: vision         # vision：用 VLM/离线框估计区域；scene：固定用场景 geom
+  zone_max_height_m: 0.012    # 区域内点距桌面的高度上限（平面标记应贴着桌面）
+  zone_min_half_m: 0.02       # 视觉估计的半边长合理范围，超出则回退场景 geom
+  zone_max_half_m: 0.15
+  use_ground_truth_offset: false   # true 时用仿真实测持物偏移（仅调试对照）
+  approach_height: 0.06       # 预放置位：在放置点上方多高
+  lower_speed: 0.02           # 放置下降速度 (m/s)，比空载慢
+  via_home: true              # 抓取后先带物回到待机位，再去放置区
+  via_home_duration: 2.0      # 带物回待机位的关节运动时长
+  support_clearance: 0.002    # 放置后物体中心比"桌面+半高"高出的余量
+  settle_s: 0.6               # 松爪后等待稳定
+  yaw_candidates_deg: [0, 90, -90, 180]   # 放置朝向候选，逐个试逆解
+
 detector:
   type: graspnet              # graspnet | geometric
   fallback_to_geometric: true # GraspNet 跑不起来（无 GPU / 扩展未编译 / 缺权重）时自动用几何法
@@ -70,6 +86,7 @@ images:
   enabled: true               # 保存过程关键图片（目标框/掩码/点云/抓取/抬升）
   dir: "images"               # 相对包根；批量试验会加 trial_XX_ 前缀
   lift_camera: "external_cam"  # 抬升瞬间用外部第三视角，末端相机看不到自己夹住的物体
+  place_camera: "external_cam" # 放置完成后拍一张，确认物体在蓝区内
 
 vlm:
   enabled: true
@@ -87,15 +104,19 @@ offline_parser:
     红色: red
     绿: green
     绿色: green
-    蓝: blue
-    蓝色: blue
+    紫: purple
+    紫色: purple
     red: red
     green: green
-    blue: blue
+    purple: purple
+  # 注意：蓝色只属于桌面放置区，场景里不再有蓝色方块
+  place_keywords: [区域, 区, 托盘, 盒子, 台面]   # 放置描述里用于命名区域的词
+  place_color: blue           # 放置描述没写颜色时，默认找蓝色区域
   hsv_ranges:
     red:   [[0, 120, 60], [10, 255, 255]]
     green: [[40, 80, 60], [85, 255, 255]]
-    blue:  [[95, 120, 60], [130, 255, 255]]
+    purple: [[125, 90, 50], [160, 255, 255]]
+    blue:  [[88, 110, 50], [130, 255, 255]]
 
 experiment:
   trials: 30

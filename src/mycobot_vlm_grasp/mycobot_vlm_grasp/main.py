@@ -61,12 +61,24 @@ def load_env_file() -> None:
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="myCobot 280 M5 VLM 指令抓取（MuJoCo）")
-    parser.add_argument("--command", default="把苹果抓起来", help="自然语言指令")
+    parser.add_argument("--command", default="把苹果夹取到蓝色区域内", help="自然语言指令")
     parser.add_argument("--trials", type=int, default=1, help="随机化试验次数")
     parser.add_argument("--seed", type=int, default=None, help="复现布局用的非负整数，省略时随机生成")
     parser.add_argument("--config", default=None, help="配置文件路径")
     parser.add_argument("--output", default=None, help="批量试验结果 JSON 路径")
     parser.add_argument("--save-frames", default=None, help="保存首帧图像/深度的目录")
+    parser.add_argument(
+        "--place", dest="place", action="store_true", default=None,
+        help="强制走完整抓放（抓取后搬运到蓝色区域）；不指定时按指令里的区域描述自动判断",
+    )
+    parser.add_argument(
+        "--no-place", dest="place", action="store_false",
+        help="只做抓取与抬升，不放置（配置 place.enabled 为 true 时用它关掉）",
+    )
+    parser.add_argument(
+        "--no-via-home", dest="via_home", action="store_false", default=None,
+        help="放置前不经过待机位，直接去预放置位",
+    )
     parser.add_argument(
         "--viewer", dest="viewer", action="store_true", default=True,
         help="弹出 MuJoCo 实时可视化窗口（默认开启）",
@@ -121,6 +133,8 @@ def main(argv=None) -> int:
     load_env_file()
     args = parse_args(argv)
     cfg = load_config(args.config)
+    if args.via_home is False:
+        cfg.setdefault("place", {})["via_home"] = False
 
     if args.save_frames:
         _save_first_frame(cfg, Path(args.save_frames), args.command, args.seed)
@@ -130,7 +144,7 @@ def main(argv=None) -> int:
         out = args.output or cfg["experiment"]["output_path"]
         if args.viewer:
             print("[窗口] 批量试验不弹窗口（想看过程请用单次运行）")
-        run_trials(cfg, args.trials, Path(out), args.command, seed=args.seed)
+        run_trials(cfg, args.trials, Path(out), args.command, seed=args.seed, place=args.place)
         return 0
 
     # 窗口默认开：没有图形显示（WSL2 没启 WSLg、纯 SSH）时自动降级为离屏渲染
@@ -158,13 +172,13 @@ def main(argv=None) -> int:
         if use_viewer:
             viewer_ctx = _open_viewer(pipeline)
         if viewer_ctx is None:
-            result = pipeline.run(args.command, seed=args.seed)
+            result = pipeline.run(args.command, seed=args.seed, place=args.place)
         else:
             with viewer_ctx as viewer:
                 _configure_camera(viewer, pipeline)
                 pipeline.env.attach_viewer(viewer, realtime=True)
                 print("[窗口] 已打开 MuJoCo 可视化（自由相机，实时播放），关闭窗口可提前退出")
-                result = pipeline.run(args.command, seed=args.seed)
+                result = pipeline.run(args.command, seed=args.seed, place=args.place)
     finally:
         pipeline.close()
 
@@ -173,6 +187,9 @@ def main(argv=None) -> int:
     print(f"目标      : {result.target} / {result.object_name}")
     print(f"抓取开口  : {result.grasp_width * 1000:.1f} mm")
     print(f"抬升高度  : {result.lift_delta_m * 1000:.1f} mm")
+    if result.place_zone:
+        print(f"放置区    : {result.place_zone}，偏差 {result.placement_error_m * 1000:.1f} mm")
+        print(f"放置结果  : {'已入区' if result.placed else '未入区'}")
     print(f"结果      : {'成功' if result.success else '失败 ' + result.failure_reason}")
     print(f"墙钟时间  : {result.wall_time_s:.1f} s")
     return 0 if result.success else 1

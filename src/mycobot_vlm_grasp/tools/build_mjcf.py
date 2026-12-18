@@ -51,7 +51,8 @@ OBJECTS = [
      "box", CUBE_SIZE / 2, CUBE_MASS),
     ("cube_green", (0.165, -0.064, TABLE_TOP_Z + CUBE_SIZE / 2), (0.12, 0.75, 0.20, 1.0),
      "box", CUBE_SIZE / 2, CUBE_MASS),
-    ("cube_blue", (0.215, 0.0, TABLE_TOP_Z + CUBE_SIZE / 2), (0.12, 0.30, 0.85, 1.0),
+    # 第三个方块用紫色：蓝色留给桌面放置区，避免"蓝色方块 vs 蓝色区域"的语义歧义
+    ("cube_purple", (0.215, 0.0, TABLE_TOP_Z + CUBE_SIZE / 2), (0.30, 0.08, 0.55, 1.0),
      "box", CUBE_SIZE / 2, CUBE_MASS),
     # 球面物体：验证 VLM 选目标与点云抓取在非立方体上同样成立
     ("apple", (0.150, 0.0, TABLE_TOP_Z + APPLE_RADIUS), (0.78, 0.09, 0.07, 1.0),
@@ -64,6 +65,11 @@ CAMERA_TARGET = (0.19, 0.0, TABLE_TOP_Z + 0.01)
 CAMERA_FOVY = 45.0
 OVERVIEW_POS = (0.33, 0.0, 1.34)
 OVERVIEW_TARGET = (0.18, 0.0, TABLE_TOP_Z + 0.01)
+
+# 放置区：桌面上的蓝色平面标记（纯渲染、不参与碰撞）。
+# 位置选在物体生成区域（y ∈ [-0.08, 0.08]）之外，避免与初始布局重叠。
+BLUE_ZONE_CENTER = (0.18, -0.15, TABLE_TOP_Z + 0.00015)
+BLUE_ZONE_HALF = 0.045
 
 # 末端相机：完全沿用旧项目 robot_arm 的相机定义
 #   camera_flange.urdf.xacro 中 camera_flange_optical_link 的光心即镜头中心，
@@ -420,6 +426,13 @@ def scene_xml(urdf: UrdfModel) -> str:
             f'contype="1" conaffinity="1"/>\n'
         )
     parts.append("    </body>\n")
+
+    # 放置区：蓝色平面标记，只用于"把物体放到蓝色区域"任务的落点判定与可视化
+    parts.append(
+        f'    <geom name="blue_zone" type="box" pos="{fmt(BLUE_ZONE_CENTER)}" '
+        f'size="{BLUE_ZONE_HALF:.4f} {BLUE_ZONE_HALF:.4f} 0.0001" '
+        f'rgba="0.10 0.35 0.90 1" contype="0" conaffinity="0"/>\n'
+    )
 
     # 机器人（world -> g_base 固定连接）
     parts.append(build_body(urdf, "g_base", root_joint, "    ", fmt(mount_pos), rquat))
