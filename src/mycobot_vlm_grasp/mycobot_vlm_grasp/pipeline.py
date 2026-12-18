@@ -27,7 +27,7 @@ from .pointcloud import backproject, build_cloud, compute_stats, save_ply
 from .sam_segmenter import SamSegmenter
 from .vlm.offline_parser import OfflineParser
 from .vlm.vlm_client import VlmClient
-from .visualization import resolve_dir, save_bbox, save_mask, save_pointcloud, save_rgb
+from .visualization import resolve_dir, save_bboxes, save_mask, save_pointcloud, save_rgb
 
 PKG_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SPAWN_REGION = {"x": (0.145, 0.220), "y": (-0.080, 0.080)}
@@ -421,10 +421,13 @@ class VlmGraspPipeline:
         if zone_selection is not None:
             log(f"[语义] 放置区 {zone_selection.name} bbox={zone_selection.bbox}")
         if self.images_enabled:
-            # 标签用 ASCII，避免 PIL 默认字体渲染中文出现方块
-            label = f"{'VLM' if source == 'VLM' else 'offline'} target"
-            path = save_bbox(rgb, selection.bbox, label,
-                             self.image_dir / f"{tag}01_target_bbox.png")
+            # 标签用 ASCII，避免 PIL 默认字体渲染中文出现方块；
+            # 有放置区时同框画出两个角色：绿色=目标物体，橙色=放置区域（蓝色框会和蓝区混在一起）
+            prefix = "VLM" if source == "VLM" else "offline"
+            items = [(selection.bbox, f"{prefix} target", (0, 255, 0))]
+            if zone_selection is not None:
+                items.append((zone_selection.bbox, f"{prefix} place", (255, 140, 0)))
+            path = save_bboxes(rgb, items, self.image_dir / f"{tag}01_target_bbox.png")
             log(f"[图片] {path}")
 
         # 3b. 放置区：优先用视觉框估计世界系矩形，失败回退场景里的 blue_zone

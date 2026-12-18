@@ -35,19 +35,23 @@ def save_rgb(rgb: np.ndarray, path: str | Path) -> Path:
     return path
 
 
-def save_bbox(rgb: np.ndarray, bbox, label: str, path: str | Path) -> Path:
-    """在 RGB 上画目标框与标签（对应 VLM 识别结果）。"""
+def save_bboxes(rgb: np.ndarray, items, path: str | Path) -> Path:
+    """在 RGB 上画多个框：items = [(bbox, label, color), ...]。
+
+    生成"目标物体 + 放置区域"双角色语义时，用不同颜色区分两类框。
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     image = Image.fromarray(np.asarray(rgb, dtype=np.uint8)).convert("RGB")
     draw = ImageDraw.Draw(image)
-    x1, y1, x2, y2 = [int(v) for v in bbox]
-    draw.rectangle([x1, y1, x2, y2], outline=(0, 255, 0), width=2)
-    text = f"{label} [{x1},{y1},{x2},{y2}]"
-    tw, th = draw.textbbox((0, 0), text)[2:]
-    ty = max(0, y1 - th - 4)
-    draw.rectangle([x1, ty, x1 + tw + 4, ty + th + 2], fill=(0, 0, 0))
-    draw.text((x1 + 2, ty + 1), text, fill=(0, 255, 0))
+    for bbox, label, color in items:
+        x1, y1, x2, y2 = [int(v) for v in bbox]
+        draw.rectangle([x1, y1, x2, y2], outline=color, width=2)
+        text = f"{label} [{x1},{y1},{x2},{y2}]"
+        tw, th = draw.textbbox((0, 0), text)[2:]
+        ty = max(0, y1 - th - 4)
+        draw.rectangle([x1, ty, x1 + tw + 4, ty + th + 2], fill=(0, 0, 0))
+        draw.text((x1 + 2, ty + 1), text, fill=color)
     image.save(path)
     return path
 

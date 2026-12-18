@@ -23,7 +23,7 @@ IK + 轨迹（关节五次多项式 → 笛卡尔直线 → 分步闭爪 → 抬
 搬运（带物回待机）→ 预放置 → 下降 → 松爪 → 撤离 → 入区判定
 ```
 
-| 目标框 | 分割掩码 |
+| 目标框（绿）+ 放置区（橙） | 分割掩码 |
 | --- | --- |
 | ![目标框](src/mycobot_vlm_grasp/images/01_target_bbox.png) | ![掩码](src/mycobot_vlm_grasp/images/02_SAM_mask.png) |
 
