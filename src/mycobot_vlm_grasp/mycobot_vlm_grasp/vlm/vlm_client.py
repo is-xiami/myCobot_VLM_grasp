@@ -22,8 +22,7 @@ SYSTEM_PROMPT = textwrap.dedent(
     你是一个精密机械臂视觉控制系统，具备先进的多模态感知能力。请严格按照以下步骤执行任务：
 
     【图像分析阶段】
-    1. 分析输入图像，识别画面中所有可见的方块类物体，记录每个物体的类别名称与边界框
-       （左上角点、右下角点，像素坐标）。
+    1. 在输入图像中定位用户指定的物体，例如苹果或彩色方块。边界框应紧贴物体轮廓。
 
     【指令解析阶段】
     2. 根据用户的自然语言指令，从识别到的物体中筛选出最匹配的目标物体。
@@ -36,10 +35,16 @@ SYSTEM_PROMPT = textwrap.dedent(
     {"name": "物体名称", "bbox": [左上角x, 左上角y, 右下角x, 右下角y]}
 
     【注意事项】
-    - bbox 坐标必须是整数，且落在图像范围内；
+    - {bbox_instruction}
+    - 找不到指定物体时，返回 {"name": null, "bbox": null}。
     - JSON 之后不要再有任何文字。
     """
 )
+
+BBOX_INSTRUCTIONS = {
+    "normalized_1000_xyxy": "bbox 使用相对整张图像的 0～999 整数坐标，原点在左上角。",
+    "pixel_xyxy": "bbox 使用输入原图的像素坐标，原点在左上角，坐标为整数。",
+}
 
 
 @dataclass
@@ -54,6 +59,14 @@ class VlmClient:
     def __init__(self, cfg: dict):
         self.cfg = cfg["vlm"]
         self.enabled = bool(self.cfg.get("enabled", True))
+        model = self.cfg.get("model", "")
+        default_format = "normalized_1000_xyxy" if model.startswith("qwen3-vl") else "pixel_xyxy"
+        self.bbox_format = self.cfg.get("bbox_format", default_format)
+        if self.bbox_format not in BBOX_INSTRUCTIONS:
+            raise ValueError(f"不支持的 vlm.bbox_format: {self.bbox_format}")
+        self.system_prompt = SYSTEM_PROMPT.replace(
+            "{bbox_instruction}", BBOX_INSTRUCTIONS[self.bbox_format]
+        )
         self.api_key = os.environ.get(self.cfg.get("api_key_env", ""), "").strip()
         self._client = None
 
@@ -88,7 +101,7 @@ class VlmClient:
         client = self._ensure_client()
         image_b64 = self._encode_image(rgb)
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": self.system_prompt},
             {
                 "role": "user",
                 "content": [
@@ -111,34 +124,31 @@ class VlmClient:
             print(f"[VLM] 请求失败，退化为离线解析: {exc}")
             return None
 
-        return self._parse(content, rgb.shape[1], rgb.shape[0])
+        return self._parse(content, rgb.shape[1], rgb.shape[0], self.bbox_format)
 
     @staticmethod
-    def _normalize_bbox(bbox, width: int, height: int) -> tuple[int, int, int, int]:
-        """把 bbox 统一换成图像像素坐标。
+    def _bbox_to_pixels(bbox, width: int, height: int, bbox_format: str) -> tuple[int, int, int, int] | None:
+        """按提示词中指定的坐标制解码，输出原图像素边界。"""
+        if not isinstance(bbox, list) or len(bbox) != 4:
+            return None
+        if any(type(value) not in (int, float) for value in bbox):
+            return None
 
-        Qwen-VL 系列的 grounding 输出通常使用 0~1000 的归一化坐标，
-        也有的模型直接给像素或 0~1 比例，这里按数值范围自适应判断。
-        """
-        x1, y1, x2, y2 = [float(v) for v in bbox]
-        peak = max(abs(x1), abs(y1), abs(x2), abs(y2))
-        if peak <= 1.0:                      # 0~1 比例
-            x1, x2 = x1 * width, x2 * width
-            y1, y2 = y1 * height, y2 * height
-        elif peak <= 1000.0 and (x2 > width or y2 > height):   # 0~1000 归一化
-            x1, x2 = x1 / 1000.0 * width, x2 / 1000.0 * width
-            y1, y2 = y1 / 1000.0 * height, y2 / 1000.0 * height
-        x1, x2 = sorted((x1, x2))
-        y1, y2 = sorted((y1, y2))
-        return (
-            int(np.clip(round(x1), 0, width - 1)),
-            int(np.clip(round(y1), 0, height - 1)),
-            int(np.clip(round(x2), 0, width - 1)),
-            int(np.clip(round(y2), 0, height - 1)),
-        )
+        x1, y1, x2, y2 = bbox
+        if bbox_format == "normalized_1000_xyxy":
+            if not (0 <= x1 < x2 <= 999 and 0 <= y1 < y2 <= 999):
+                return None
+            x1, x2 = x1 * width / 1000, x2 * width / 1000
+            y1, y2 = y1 * height / 1000, y2 * height / 1000
+        elif not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+            return None
+        left, top, right, bottom = map(round, (x1, y1, x2, y2))
+        return (left, top, right, bottom) if left < right and top < bottom else None
 
     @classmethod
-    def _parse(cls, content: str, width: int, height: int) -> VlmResult | None:
+    def _parse(cls, content: str | None, width: int, height: int, bbox_format: str) -> VlmResult | None:
+        if not content:
+            return None
         print(f"[VLM] 原始响应: {content}")
         match = re.search(r"(\{.*\})", content, re.DOTALL)
         if not match:
@@ -148,13 +158,15 @@ class VlmClient:
         except json.JSONDecodeError:
             return None
 
-        bbox = payload.get("bbox")
-        if not bbox or len(bbox) != 4:
+        coords = cls._bbox_to_pixels(payload.get("bbox"), width, height, bbox_format)
+        name = payload.get("name")
+        if coords is None or not isinstance(name, str) or not name.strip():
+            print(f"[VLM] 未返回有效目标框（坐标制 {bbox_format}）")
             return None
-        coords = cls._normalize_bbox(bbox, width, height)
+        print(f"[VLM] {bbox_format} -> 像素框 {coords}")
         return VlmResult(
             response=content[: match.start()].strip(),
-            name=str(payload.get("name", "object")),
+            name=name.strip(),
             bbox=coords,
             raw=content,
         )

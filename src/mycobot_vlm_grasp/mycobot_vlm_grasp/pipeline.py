@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from secrets import randbits
 
 import numpy as np
 import yaml
@@ -28,6 +29,7 @@ from .vlm.vlm_client import VlmClient
 from .visualization import resolve_dir, save_bbox, save_mask, save_pointcloud, save_rgb
 
 PKG_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SPAWN_REGION = {"x": (0.145, 0.220), "y": (-0.080, 0.080)}
 
 
 def load_config(path: str | Path | None = None) -> dict:
@@ -48,6 +50,10 @@ class TrialResult:
     placement_error_m: float = 0.0
     wall_time_s: float = 0.0
     steps: dict = field(default_factory=dict)
+    seed: int | None = None
+    camera: str = ""
+    sampled_positions: dict = field(default_factory=dict)
+    observed_positions: dict = field(default_factory=dict)
 
 
 class VlmGraspPipeline:
@@ -69,25 +75,68 @@ class VlmGraspPipeline:
     # ------------------------------------------------------------ 场景工具
 
     def _table_z(self) -> float:
-        """桌面高度：table body 中心 + 桌板半厚 10 mm。"""
-        return float(self.env.data.body("table").xpos[2] + 0.01)
+        table = self.env.model.geom("table_top")
+        return float(self.env.data.geom_xpos[table.id, 2] + table.size[2])
 
-    def randomize_objects(self, rng: np.random.Generator) -> None:
-        """在桌面范围内小幅随机化各物体的位置与朝向（第三项是物体半高）。"""
-        amp = float(self.cfg["experiment"]["randomize_xy_m"])
-        yaw_random = bool(self.cfg["experiment"].get("randomize_yaw", True))
-        base = {
-            "cube_red": (0.175, 0.055, 0.015),
-            "cube_green": (0.175, -0.055, 0.015),
-            "cube_blue": (0.225, 0.0, 0.015),
-            "apple": (0.145, 0.0, 0.018),
-        }
-        for name, (bx, by, half_height) in base.items():
-            x = bx + rng.uniform(-amp, amp)
-            y = by + rng.uniform(-amp, amp)
-            yaw = rng.uniform(-np.pi, np.pi) if yaw_random else 0.0
-            self.env.set_object_pose(name, (x, y, self.table_z + half_height), yaw)
-        self.env.simulate(0.5)
+    @property
+    def spawn_bounds(self) -> np.ndarray:
+        region = self.cfg["experiment"].get("spawn_region_m", DEFAULT_SPAWN_REGION)
+        bounds = np.array([region["x"], region["y"]], dtype=float)
+        if bounds.shape != (2, 2) or not np.isfinite(bounds).all() or np.any(bounds[:, 0] >= bounds[:, 1]):
+            raise ValueError("spawn_region_m 的 x 和 y 均需给出递增的有限边界")
+        return bounds
+
+    def randomize_objects(self, rng: np.random.Generator) -> dict:
+        """在共用的可达区域内采样物体中心，留出水平净距后再写入仿真。"""
+        cfg = self.cfg["experiment"]
+        clearance = float(cfg.get("spawn_clearance_m", 0.015))
+        if not np.isfinite(clearance) or clearance < 0:
+            raise ValueError("spawn_clearance_m 必须是有限的非负值")
+        yaw_limit = np.deg2rad(cfg.get("randomize_yaw_deg", 12)) if cfg.get("randomize_yaw", True) else 0.0
+        names = self.env.object_names()
+        model = self.env.model
+        sizes = [model.geom(f"{name}_geom").size for name in names]
+        # 用水平外接圆检查净距，方块旋转后也不会重叠。
+        radii = np.array([size[0] if name == "apple" else np.linalg.norm(size[:2])
+                          for name, size in zip(names, sizes)])
+        table = model.geom("table_top")
+        table_xy = self.env.data.geom_xpos[table.id, :2]
+        bounds = self.spawn_bounds
+        lower = np.maximum(bounds[:, 0], table_xy - table.size[:2] + radii[:, None])
+        upper = np.minimum(bounds[:, 1], table_xy + table.size[:2] - radii[:, None])
+        if np.any(lower >= upper):
+            raise ValueError("生成区域与桌面的交集不足以容纳物体")
+
+        for _ in range(32):
+            xy = np.empty((len(names), 2))
+            for i, radius in enumerate(radii):
+                # 一次抽取多个候选，保留第一个与已放物体有足够净距的位置。
+                candidates = rng.uniform(lower[i], upper[i], size=(64, 2))
+                distances = np.linalg.norm(candidates[:, None, :] - xy[None, :i, :], axis=-1)
+                available = candidates[np.all(distances >= radius + radii[:i] + clearance, axis=1)]
+                if not len(available):
+                    break
+                xy[i] = available[0]
+            else:
+                positions = {}
+                for name, center, size in zip(names, xy, sizes):
+                    half_height = size[0] if name == "apple" else size[2]
+                    pos = [*center.tolist(), self.table_z + float(half_height)]
+                    self.env.set_object_pose(name, pos, rng.uniform(-yaw_limit, yaw_limit))
+                    positions[name] = pos
+                return positions
+        raise RuntimeError("生成区域无法容纳满足最小净距的全部物体")
+
+    def prepare_scene(self, seed: int | None = None, log=print) -> tuple[int, dict]:
+        """复位并生成布局，在拍摄首帧前等待稳定。"""
+        seed = randbits(32) if seed is None else seed
+        self.env.reset()
+        positions = self.randomize_objects(np.random.default_rng(seed))
+        self.executor.open_gripper()
+        self.env.simulate(0.3)
+        layout = "，".join(f"{name}=({pos[0]:.3f}, {pos[1]:.3f})" for name, pos in positions.items())
+        log(f"[布局] seed={seed}，物体 XY（m）{layout}")
+        return seed, positions
 
     def _nearest_object(self, point: np.ndarray) -> tuple[str, float]:
         names = self.env.object_names()
@@ -97,14 +146,11 @@ class VlmGraspPipeline:
 
     # ------------------------------------------------------------ 主流程
 
-    def run(self, command: str, log=print, tag: str = "") -> TrialResult:
+    def run(self, command: str, log=print, tag: str = "", *, seed: int | None = None) -> TrialResult:
         t0 = time.time()
-        result = TrialResult(command=command)
-
-        # 1. 复位到待机位姿，张开夹爪
-        self.env.reset()
-        self.executor.open_gripper()
-        self.env.simulate(0.3)
+        seed, positions = self.prepare_scene(seed, log)
+        result = TrialResult(command=command, seed=seed, camera=self.env.camera_name,
+                             sampled_positions=positions)
 
         fallback = getattr(self.detector, "fallback_reason", "")
         log(f"[检测器] {self.detector.name}"
@@ -112,9 +158,12 @@ class VlmGraspPipeline:
 
         # 2. 采集一帧 RGB-D
         rgb, depth = self.env.render_rgbd()
+        result.observed_positions = {
+            name: self.env.object_position(name).tolist() for name in self.env.object_names()
+        }
         k = self.env.camera_intrinsics()
         T_wc = self.env.camera_pose()
-        log(f"[感知] 图像 {rgb.shape[1]}x{rgb.shape[0]}，"
+        log(f"[感知] {result.camera} 图像 {rgb.shape[1]}x{rgb.shape[0]}，"
             f"深度范围 {np.nanmin(depth):.3f}~{np.nanmax(depth):.3f} m")
 
         # 3. 语义解析：优先多模态模型，失败退化为颜色规则
@@ -175,7 +224,7 @@ class VlmGraspPipeline:
             else None,
         )
         if len(cloud) == 0:
-            result.failure_reason = "点云为空（掩码内没有物体点）"
+            result.failure_reason = f"目标框 {selection.bbox} 内没有高于桌面的物体点（{source}，{mask_source}）"
             result.wall_time_s = time.time() - t0
             log(f"[失败] {result.failure_reason}")
             return result
@@ -196,21 +245,23 @@ class VlmGraspPipeline:
             log(f"[失败] {result.failure_reason}")
             return result
 
-        # 6. 选抓取位姿：按得分排序，逐个试预抓取 IK。
-        #    同一方块会有两个正交夹持方向，其中一个常让腕关节顶到极限
-        #    （实测 yaw=90° 时 joint6 停在 π、误差 17 mm），所以取第一个可解候选。
-        best, T_grasp, pregrasp, q_pre = None, None, None, None
-        for cand in candidates[:5]:
+        # 逐个检查预抓取、抓取和抬升位姿，再移动机械臂。
+        best, T_grasp, q_pre = None, None, None
+        for cand in candidates:
             T_cand = cand.world_pose(T_wc)
             pre = T_cand.copy()
             pre[:3, 3] -= T_cand[:3, 2] * float(self.cfg["grasp"]["pregrasp_height"])
-            q, ok, err = self.ik.solve_multi(pre)
-            if ok:
-                best, T_grasp, pregrasp, q_pre = cand, T_cand, pre, q
+            q, pre_ok, _ = self.ik.solve_multi(pre)
+            if not pre_ok:
+                continue
+            q_grasp, grasp_ok, _ = self.ik.solve(T_cand, q_seed=q)
+            lift_target = T_cand.copy()
+            lift_target[2, 3] += float(self.cfg["grasp"]["lift_height"])
+            if grasp_ok and self.ik.solve(lift_target, q_seed=q_grasp)[1]:
+                best, T_grasp, q_pre = cand, T_cand, q
                 break
-            log(f"[抓取] 候选得分 {cand.score:.2f} 预抓取无逆解（误差 {err * 1000:.1f} mm），换下一个")
         if best is None:
-            result.failure_reason = "所有候选的预抓取位姿都无逆解"
+            result.failure_reason = "没有候选同时满足预抓取、抓取和抬升的逆运动学"
             result.wall_time_s = time.time() - t0
             log(f"[失败] {result.failure_reason}")
             return result
@@ -233,9 +284,9 @@ class VlmGraspPipeline:
 
         object_name, dist = self._nearest_object(T_grasp[:3, 3])
         result.object_name = object_name
-        log(f"[对象] 最近方块 {object_name}，距离 {dist * 1000:.1f} mm")
+        log(f"[对象] 最近物体 {object_name}，距离 {dist * 1000:.1f} mm")
         if dist > 0.03:
-            result.failure_reason = f"抓取点与最近方块相距 {dist * 1000:.0f} mm，定位偏差过大"
+            result.failure_reason = f"抓取点与最近物体相距 {dist * 1000:.0f} mm，定位偏差过大"
             result.wall_time_s = time.time() - t0
             log(f"[失败] {result.failure_reason}")
             return result
@@ -248,34 +299,38 @@ class VlmGraspPipeline:
         result.steps["move_to_pregrasp_s"] = time.time() - t_step
 
         t_step = time.time()
-        if not self.executor.move_cartesian(T_grasp, log=log):
-            log("[警告] 下探段末端误差偏大，继续尝试抓取")
+        descend_ok = self.executor.move_cartesian(T_grasp, log=log)
         result.steps["descend_s"] = time.time() - t_step
+        if not descend_ok:
+            result.failure_reason = "下探未到达目标位姿"
+            result.wall_time_s = time.time() - t0
+            log(f"[失败] {result.failure_reason}")
+            return result
 
         t_step = time.time()
         self._close_gripper_gradually(log=log)
         result.steps["close_gripper_s"] = time.time() - t_step
 
         t_step = time.time()
-        lift_target = T_grasp.copy()
-        lift_target[2, 3] += float(self.cfg["grasp"]["lift_height"])
-        self.executor.move_cartesian(lift_target, log=log)
+        lift_ok = self.executor.move_cartesian(lift_target, log=log)
         self.env.simulate(0.4)
         result.steps["lift_s"] = time.time() - t_step
 
         # 8. 抓取判定：物体随夹爪抬起
         if self.images_enabled:
-            # 抬升瞬间用外部第三视角截图：主相机装在末端，看不到自己夹住的物体
+            # 允许独立配置抬升记录视角。
             lift_cam = str(self.cfg.get("images", {}).get("lift_camera") or "external_cam")
             lift_rgb, _ = self.env.render_rgbd(camera=lift_cam)
             path = save_rgb(lift_rgb, self.image_dir / f"{tag}05_lifted_in_air.png")
             log(f"[图片] {path}")
         z_after = float(self.env.object_position(object_name)[2])
         result.lift_delta_m = z_after - z_before
-        result.success = result.lift_delta_m > 0.02
-        log(f"[判定] 方块抬升 {result.lift_delta_m * 1000:.1f} mm -> "
+        result.success = lift_ok and result.lift_delta_m > 0.02
+        log(f"[判定] 物体抬升 {result.lift_delta_m * 1000:.1f} mm -> "
             f"{'成功' if result.success else '失败'}")
-        if not result.success:
+        if not lift_ok:
+            result.failure_reason = "抬升未到达目标位姿"
+        elif not result.success:
             result.failure_reason = "夹爪闭合后物体未被抬起（滑落或未夹住）"
 
         # 9. 回待机
@@ -298,18 +353,17 @@ class VlmGraspPipeline:
         self.env.close()
 
 
-def run_trials(cfg: dict, trials: int, output_path: Path, command: str, seed: int = 0, log=print):
+def run_trials(cfg: dict, trials: int, output_path: Path, command: str, seed: int | None = None, log=print):
     """随机化场景批量试验，返回结果列表并写入 JSON。"""
     import json
 
+    seed = randbits(32) if seed is None else seed
     pipeline = VlmGraspPipeline(cfg)
-    rng = np.random.default_rng(seed)
     results: list[TrialResult] = []
     try:
         for i in range(trials):
             log(f"\n===== 试验 {i + 1}/{trials} =====")
-            pipeline.randomize_objects(rng)
-            res = pipeline.run(command, log=log, tag=f"trial_{i + 1:02d}_")
+            res = pipeline.run(command, log=log, tag=f"trial_{i + 1:02d}_", seed=seed + i)
             log(f"[结果] success={res.success} {res.failure_reason} 用时 {res.wall_time_s:.1f}s")
             results.append(res)
     finally:

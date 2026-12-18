@@ -35,7 +35,7 @@ OUT_PATH = ASSETS / "mycobot_scene.xml"
 # ---------------------------------------------------------------- 场景常量
 
 TABLE_TOP_Z = 0.75          # 桌面高度（与 Gazebo 场景一致）
-TABLE_SIZE = (0.50, 0.40, 0.02)
+TABLE_SIZE = (0.60, 0.50, 0.02)
 TABLE_CENTER = (0.10, 0.0, TABLE_TOP_Z - TABLE_SIZE[2] / 2.0)
 
 CUBE_SIZE = 0.03            # 方块边长，与 Phase 2 抓取试验一致
@@ -47,14 +47,14 @@ APPLE_MASS = 0.02
 # 待抓取物体：(名称, 初始位置, RGBA, 形状, 尺寸, 质量)
 # 形状 box 的尺寸是半边长，sphere 的尺寸是半径
 OBJECTS = [
-    ("cube_red", (0.175, 0.055, TABLE_TOP_Z + CUBE_SIZE / 2), (0.85, 0.12, 0.12, 1.0),
+    ("cube_red", (0.165, 0.064, TABLE_TOP_Z + CUBE_SIZE / 2), (0.85, 0.12, 0.12, 1.0),
      "box", CUBE_SIZE / 2, CUBE_MASS),
-    ("cube_green", (0.175, -0.055, TABLE_TOP_Z + CUBE_SIZE / 2), (0.12, 0.75, 0.20, 1.0),
+    ("cube_green", (0.165, -0.064, TABLE_TOP_Z + CUBE_SIZE / 2), (0.12, 0.75, 0.20, 1.0),
      "box", CUBE_SIZE / 2, CUBE_MASS),
-    ("cube_blue", (0.225, 0.0, TABLE_TOP_Z + CUBE_SIZE / 2), (0.12, 0.30, 0.85, 1.0),
+    ("cube_blue", (0.215, 0.0, TABLE_TOP_Z + CUBE_SIZE / 2), (0.12, 0.30, 0.85, 1.0),
      "box", CUBE_SIZE / 2, CUBE_MASS),
     # 球面物体：验证 VLM 选目标与点云抓取在非立方体上同样成立
-    ("apple", (0.145, 0.0, TABLE_TOP_Z + APPLE_RADIUS), (0.78, 0.09, 0.07, 1.0),
+    ("apple", (0.150, 0.0, TABLE_TOP_Z + APPLE_RADIUS), (0.78, 0.09, 0.07, 1.0),
      "sphere", APPLE_RADIUS, APPLE_MASS),
 ]
 
@@ -62,6 +62,8 @@ CAMERA_NAME = "external_cam"
 CAMERA_POS = (0.55, 0.0, 1.32)
 CAMERA_TARGET = (0.19, 0.0, TABLE_TOP_Z + 0.01)
 CAMERA_FOVY = 45.0
+OVERVIEW_POS = (0.33, 0.0, 1.34)
+OVERVIEW_TARGET = (0.18, 0.0, TABLE_TOP_Z + 0.01)
 
 # 末端相机：完全沿用旧项目 robot_arm 的相机定义
 #   camera_flange.urdf.xacro 中 camera_flange_optical_link 的光心即镜头中心，
@@ -430,6 +432,12 @@ def scene_xml(urdf: UrdfModel) -> str:
     parts.append(
         f'    <camera name="{CAMERA_NAME}" pos="{fmt(CAMERA_POS)}" '
         f'xyaxes="{fmt(cam_x + cam_y)}" fovy="{CAMERA_FOVY}"/>\n'
+    )
+
+    overview_x, overview_y = look_at_xyaxes(OVERVIEW_POS, OVERVIEW_TARGET)
+    parts.append(
+        f'    <camera name="overview_cam" pos="{fmt(OVERVIEW_POS)}" '
+        f'xyaxes="{fmt(overview_x + overview_y)}" fovy="{CAMERA_FOVY}"/>\n'
     )
 
     # 待抓取物体

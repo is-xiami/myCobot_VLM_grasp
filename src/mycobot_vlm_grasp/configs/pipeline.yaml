@@ -3,8 +3,8 @@
 
 scene:
   model_path: assets/mycobot_scene.xml   # tools/build_mjcf.py 生成
-  camera: wrist_cam                      # 末端相机，复现旧项目 camera_flange_optical_link 的机位
-  camera_znear_m: 0.10                   # 与旧项目 camera_config.yaml 的 near 一致
+  camera: overview_cam                   # 固定第三视角，用于 VLM、分割和深度反投影
+  camera_znear_m: 0.10                   # 保留腕部相机的近裁剪设置，便于切回对照
   image_width: 640
   image_height: 480
 
@@ -75,6 +75,7 @@ vlm:
   enabled: true
   base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"   # OpenAI 兼容端点
   model: "qwen3-vl-plus"                 # 当前百炼账号可用：qwen3-vl-plus（旧 qwen-vl-plus 已下线）
+  bbox_format: normalized_1000_xyxy      # Qwen3-VL 返回 0～999 坐标，其他模型可设 pixel_xyxy
   api_key_env: "DASHSCOPE_API_KEY"      # 从环境变量读取，禁止写死
   temperature: 0.1
   timeout_s: 30.0
@@ -99,5 +100,9 @@ offline_parser:
 experiment:
   trials: 30
   output_path: ../work/vlm_phase1/trials.json
-  randomize_xy_m: 0.015      # 方块随机化幅度
+  spawn_region_m:            # 物体中心的世界坐标范围，供单次、批量和首帧导出共用
+    x: [0.145, 0.220]
+    y: [-0.080, 0.080]
+  spawn_clearance_m: 0.015  # 两物体水平包络之间的最小净距
   randomize_yaw: true
+  randomize_yaw_deg: 12

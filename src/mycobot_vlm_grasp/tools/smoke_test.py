@@ -49,11 +49,12 @@ def main() -> int:
     u, v = K["width"] // 2, K["height"] // 2
     ray_cam = np.array([(u - K["cx"]) / K["fx"], (v - K["cy"]) / K["fy"], 1.0])
     ray_world = T_wc[:3, :3] @ ray_cam
-    ray_world /= np.linalg.norm(ray_world)
     origin = T_wc[:3, 3]
     if abs(ray_world[2]) > 1e-6:
-        t = (0.75 - origin[2]) / ray_world[2]
-        expected = t * ray_world[2] / ray_cam[2]  # 沿相机 z 的距离
+        table = env.model.geom("table_top")
+        table_z = env.data.geom_xpos[table.id, 2] + table.size[2]
+        # ray_cam 的 z 分量为 1，射线参数等于相机 z 深度。
+        expected = (table_z - origin[2]) / ray_world[2]
         print(f"图像中心解析深度(到桌面) = {expected:.4f} m, 渲染深度 = {depth[v, u]:.4f} m, "
               f"误差 {(depth[v, u] - expected) * 1000:.2f} mm")
 

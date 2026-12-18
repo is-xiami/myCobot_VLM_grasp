@@ -159,8 +159,8 @@ python -m mycobot_vlm_grasp.main --command "把苹果抓起来"
 # 不弹窗口（后台跑、批量试验、SSH 远程）
 python -m mycobot_vlm_grasp.main --no-viewer --command "把红色的方块抓起来"
 
-# 随机化批量试验（方块位置 ±15 mm + 随机偏航）
-python -m mycobot_vlm_grasp.main --command "抓取绿色方块" --trials 20 --output ../work/trials.json
+# 随机化批量试验，固定种子后可重放相同的一组布局
+python -m mycobot_vlm_grasp.main --command "抓取绿色方块" --trials 20 --seed 42 --output ../work/trials.json
 
 # 自检：渲染 + 逆解 + 一次抓取
 python tools/smoke_test.py
@@ -245,7 +245,9 @@ depth ──整幅反投影──▶ 相机系场景点云 ──采样 20000 �
 
 ### 相机
 
-末端相机直接复用 `robot_arm` 的相机定义，不是另外假设的机位：
+默认使用固定第三视角 `overview_cam`，相机位于世界系 (0.33, 0, 1.34) m，朝向桌上抓取区。VLM、分割和深度反投影使用这一帧的 RGB-D 及对应标定。将 `scene.camera` 设为 `wrist_cam` 可切回腕部视角。抬升截图由 `images.lift_camera` 控制，默认使用斜侧方的 `external_cam`。
+
+腕部相机复用 `robot_arm` 的相机定义。
 
 | 项 | 来源 |
 | --- | --- |
@@ -254,12 +256,13 @@ depth ──整幅反投影──▶ 相机系场景点云 ──采样 20000 �
 | 视场 | `camera_config.yaml` 的 `horizontal_fov: 1.185` rad，按 4:3 换算 `fovy = 53.6°` |
 | 近裁剪 | `camera_config.yaml` 的 `near: 0.10` 米 |
 
-`tools/build_mjcf.py` 直接在该 body 上生成 `wrist_cam`，配置 `scene.camera` 即生效。
-画面里会看到夹爪/安装结构的部分遮挡，这是真实臂上相机视角的正常现象。需要外部观察视角时
-把 `scene.camera` 改为 `external_cam`（世界系 (0.55, 0, 1.32)，fovy 45°），
-抬升瞬间那一帧就是这么拍的。
+仿真桌面为 60 × 50 cm。每次运行默认生成新种子，复位后在同一可达区内随机摆放全部物体。各物体中心在世界系 X 14.5–22.0 cm、Y −8.0–8.0 cm 范围内，物体水平外接圆之间至少留出 15 mm。窗口中的青色边框标示中心采样范围。区域和净距可在 `configs/pipeline.yaml` 的 `experiment` 中调整。
 
-## 当前结果
+运行时会显示种子和每个物体的 XY 坐标。单次抓取和 `--save-frames` 都可加 `--seed 42` 重放同一布局。批量试验从起始种子逐轮加一，结果 JSON 保存每轮种子、相机、采样位置和首帧物体位置。
+
+## 历史结果
+
+早期批量流程在拍摄前覆盖了随机摆放。下表中的早期批量成功数保留作为历史记录，随机首帧和新机位的复测见 [本地基线记录](../rl_grasp_ws/docs/baseline.md)。
 
 | 项目 | 结果 |
 | --- | --- |
@@ -272,6 +275,4 @@ depth ──整幅反投影──▶ 相机系场景点云 ──采样 20000 �
 | 抓取检测耗时 | 几何回退 < 10 ms/帧（GraspNet 需 GPU） |
 | 端到端墙钟 | 0.5–0.8 s（不含 VLM 请求）；含 VLM 请求约 6–11 s |
 
-## 已知限制
-- 语音交互（Whisper / TTS）未接入，目前是文本指令；
 

@@ -22,8 +22,10 @@ try:
         # 直接 `python main.py`（IDE 的运行按钮）时没有父包，相对导入会失败。
         # 这里把包的上一级加进 sys.path，改用绝对导入，两种启动方式都能跑。
         sys.path.insert(0, str(PKG_ROOT))
+        from mycobot_vlm_grasp.perception import bbox_to_mask, depth_valid_mask
         from mycobot_vlm_grasp.pipeline import VlmGraspPipeline, load_config, run_trials
     else:
+        from .perception import bbox_to_mask, depth_valid_mask
         from .pipeline import VlmGraspPipeline, load_config, run_trials
 except ModuleNotFoundError as exc:
     # 最常见的坑：IDE 运行按钮用的是系统 python，而依赖装在 conda 环境里
@@ -61,7 +63,7 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="myCobot 280 M5 VLM 指令抓取（MuJoCo）")
     parser.add_argument("--command", default="把苹果抓起来", help="自然语言指令")
     parser.add_argument("--trials", type=int, default=1, help="随机化试验次数")
-    parser.add_argument("--seed", type=int, default=0, help="随机种子")
+    parser.add_argument("--seed", type=int, default=None, help="复现布局用的非负整数，省略时随机生成")
     parser.add_argument("--config", default=None, help="配置文件路径")
     parser.add_argument("--output", default=None, help="批量试验结果 JSON 路径")
     parser.add_argument("--save-frames", default=None, help="保存首帧图像/深度的目录")
@@ -73,7 +75,10 @@ def parse_args(argv=None):
         "--no-viewer", dest="viewer", action="store_false",
         help="不弹窗口（无显示器 / 批量试验 / 后台运行）",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.seed is not None and args.seed < 0:
+        parser.error("--seed 必须是非负整数")
+    return args
 
 
 def _open_viewer(pipeline):
@@ -87,15 +92,29 @@ def _open_viewer(pipeline):
         return None
 
 
-def _configure_camera(viewer) -> None:
-    """自由相机：以桌面工作区为注视点，可拖动旋转/缩放。"""
+def _configure_camera(viewer, pipeline: VlmGraspPipeline) -> None:
+    """设置自由相机并在窗口中标出物体中心的采样范围。"""
     import mujoco
+    import numpy as np
 
-    viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-    viewer.cam.lookat[:] = [0.15, 0.0, 0.80]
-    viewer.cam.distance = 0.85
-    viewer.cam.azimuth = 135.0
-    viewer.cam.elevation = -25.0
+    (x_min, x_max), (y_min, y_max) = pipeline.spawn_bounds
+    x_mid, y_mid = (x_min + x_max) / 2, (y_min + y_max) / 2
+    z = pipeline.table_z + 0.001
+    horizontal = [(x_mid, y, z, (x_max - x_min) / 2, 0.001) for y in (y_min, y_max)]
+    vertical = [(x, y_mid, z, 0.001, (y_max - y_min) / 2) for x in (x_min, x_max)]
+    with viewer.lock():
+        viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+        viewer.cam.lookat[:] = [0.15, 0.0, 0.80]
+        viewer.cam.distance = 0.95
+        viewer.cam.azimuth = 135.0
+        viewer.cam.elevation = -25.0
+        for i, (x, y, height, half_x, half_y) in enumerate(horizontal + vertical):
+            mujoco.mjv_initGeom(
+                viewer.user_scn.geoms[i], mujoco.mjtGeom.mjGEOM_BOX,
+                np.array([half_x, half_y, 0.0005]), np.array([x, y, height]),
+                np.eye(3).ravel(), np.array([0.08, 0.55, 0.58, 1.0], dtype=np.float32),
+            )
+        viewer.user_scn.ngeom = 4
 
 
 def main(argv=None) -> int:
@@ -104,7 +123,7 @@ def main(argv=None) -> int:
     cfg = load_config(args.config)
 
     if args.save_frames:
-        _save_first_frame(cfg, Path(args.save_frames), args.command)
+        _save_first_frame(cfg, Path(args.save_frames), args.command, args.seed)
         return 0
 
     if args.trials > 1:
@@ -139,13 +158,13 @@ def main(argv=None) -> int:
         if use_viewer:
             viewer_ctx = _open_viewer(pipeline)
         if viewer_ctx is None:
-            result = pipeline.run(args.command)
+            result = pipeline.run(args.command, seed=args.seed)
         else:
             with viewer_ctx as viewer:
-                _configure_camera(viewer)
+                _configure_camera(viewer, pipeline)
                 pipeline.env.attach_viewer(viewer, realtime=True)
                 print("[窗口] 已打开 MuJoCo 可视化（自由相机，实时播放），关闭窗口可提前退出")
-                result = pipeline.run(args.command)
+                result = pipeline.run(args.command, seed=args.seed)
     finally:
         pipeline.close()
 
@@ -159,16 +178,15 @@ def main(argv=None) -> int:
     return 0 if result.success else 1
 
 
-def _save_first_frame(cfg: dict, out_dir: Path, command: str) -> None:
+def _save_first_frame(cfg: dict, out_dir: Path, command: str, seed: int | None) -> None:
     """把首帧 RGB/深度和掩码落盘，便于离线检查感知链路。"""
     import cv2
     import numpy as np
 
-    from .perception import bbox_to_mask, depth_valid_mask
-
     out_dir.mkdir(parents=True, exist_ok=True)
     pipeline = VlmGraspPipeline(cfg)
     try:
+        pipeline.prepare_scene(seed)
         rgb, depth = pipeline.env.render_rgbd()
         sel = pipeline.vlm.select(rgb, command) or pipeline.offline.select(rgb, command)
         cv2.imwrite(str(out_dir / "rgb.png"), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))

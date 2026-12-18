@@ -35,11 +35,11 @@
     <light name="fill" pos="-0.4 -0.6 1.6" dir="0.3 0.4 -1" directional="true" diffuse="0.35 0.35 0.35" castshadow="false"/>
     <geom name="floor" type="plane" size="2 2 0.02" pos="0 0 0" material="grid_mat" contype="1" conaffinity="1"/>
     <body name="table" pos="0.1 0 0.74">
-      <geom name="table_top" type="box" size="0.25 0.2 0.01" material="table_mat" contype="1" conaffinity="1"/>
-      <geom name="leg_0" type="box" pos="0.2200 0.1700 -0.3600" size="0.02 0.02 0.35" material="table_mat" contype="1" conaffinity="1"/>
-      <geom name="leg_1" type="box" pos="0.2200 -0.1700 -0.3600" size="0.02 0.02 0.35" material="table_mat" contype="1" conaffinity="1"/>
-      <geom name="leg_2" type="box" pos="-0.2200 0.1700 -0.3600" size="0.02 0.02 0.35" material="table_mat" contype="1" conaffinity="1"/>
-      <geom name="leg_3" type="box" pos="-0.2200 -0.1700 -0.3600" size="0.02 0.02 0.35" material="table_mat" contype="1" conaffinity="1"/>
+      <geom name="table_top" type="box" size="0.3 0.25 0.01" material="table_mat" contype="1" conaffinity="1"/>
+      <geom name="leg_0" type="box" pos="0.2700 0.2200 -0.3600" size="0.02 0.02 0.35" material="table_mat" contype="1" conaffinity="1"/>
+      <geom name="leg_1" type="box" pos="0.2700 -0.2200 -0.3600" size="0.02 0.02 0.35" material="table_mat" contype="1" conaffinity="1"/>
+      <geom name="leg_2" type="box" pos="-0.2700 0.2200 -0.3600" size="0.02 0.02 0.35" material="table_mat" contype="1" conaffinity="1"/>
+      <geom name="leg_3" type="box" pos="-0.2700 -0.2200 -0.3600" size="0.02 0.02 0.35" material="table_mat" contype="1" conaffinity="1"/>
     </body>
     <body name="g_base" pos="0 0 0.78" quat="1 0 0 0">
       <inertial pos="4.30229e-06 1.54843e-11 -0.014" quat="0.707108 4.43699e-06 4.43701e-06 -0.707105" mass="0.4045" diaginertia="0.000438288 0.000785239 0.00115453"/>
@@ -130,19 +130,20 @@
     </body>
     <!-- robot mount: g_base at z=0.7800 (table top 0.75 + urdf offset 0.03) -->
     <camera name="external_cam" pos="0.55 0 1.32" xyaxes="0 1 -0 -0.841178 0 0.540758" fovy="45.0"/>
-    <body name="cube_red" pos="0.175 0.055 0.765">
+    <camera name="overview_cam" pos="0.33 0 1.34" xyaxes="0 1 -0 -0.968147 0 0.250383" fovy="45.0"/>
+    <body name="cube_red" pos="0.165 0.064 0.765">
       <freejoint name="cube_red_free"/>
       <geom name="cube_red_geom" type="box" size="0.015 0.015 0.015" mass="0.01" rgba="0.85 0.12 0.12 1" friction="1.6 0.01 0.0005" condim="6" solref="0.002 1" solimp="0.95 0.99 0.001" contype="1" conaffinity="1"/>
     </body>
-    <body name="cube_green" pos="0.175 -0.055 0.765">
+    <body name="cube_green" pos="0.165 -0.064 0.765">
       <freejoint name="cube_green_free"/>
       <geom name="cube_green_geom" type="box" size="0.015 0.015 0.015" mass="0.01" rgba="0.12 0.75 0.2 1" friction="1.6 0.01 0.0005" condim="6" solref="0.002 1" solimp="0.95 0.99 0.001" contype="1" conaffinity="1"/>
     </body>
-    <body name="cube_blue" pos="0.225 0 0.765">
+    <body name="cube_blue" pos="0.215 0 0.765">
       <freejoint name="cube_blue_free"/>
       <geom name="cube_blue_geom" type="box" size="0.015 0.015 0.015" mass="0.01" rgba="0.12 0.3 0.85 1" friction="1.6 0.01 0.0005" condim="6" solref="0.002 1" solimp="0.95 0.99 0.001" contype="1" conaffinity="1"/>
     </body>
-    <body name="apple" pos="0.145 0 0.768">
+    <body name="apple" pos="0.15 0 0.768">
       <freejoint name="apple_free"/>
       <geom name="apple_geom" type="sphere" size="0.018" mass="0.02" rgba="0.78 0.09 0.07 1" friction="1.6 0.01 0.0005" condim="6" solref="0.002 1" solimp="0.95 0.99 0.001" contype="1" conaffinity="1"/>
       <geom name="apple_stem" type="cylinder" pos="0 0 0.018" size="0.0018 0.005" rgba="0.35 0.22 0.10 1" contype="0" conaffinity="0"/>
