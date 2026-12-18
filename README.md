@@ -142,20 +142,22 @@ cd ../knn && python setup.py install
 # 放到 third_party/graspnet-baseline/checkpoints/checkpoint-rs.tar
 ```
 
-WSL2 / 无显示器环境务必 `export MUJOCO_GL=egl`（Mesa 软件渲染），否则渲染器初始化失败。
+WSL2 / 无显示器环境需要 EGL 离屏渲染，代码里已经默认设置
+（`mycobot_vlm_grasp/__init__.py` 中 `os.environ.setdefault("MUJOCO_GL", "egl")`），
+不必再手动 export；要换渲染后端时显式设 `MUJOCO_GL=osmesa`（或 `glfw`）即可覆盖。
 
 ## 怎么用
 
 ```bash
 cd src/mycobot_vlm_grasp
-export MUJOCO_GL=egl
 
 # 单次抓取（没有 API Key 时自动退化为颜色规则解析）
+# 默认弹出 MuJoCo 窗口实时显示；无显示器时自动降级为离屏渲染
 python -m mycobot_vlm_grasp.main --command "把红色的方块抓起来"
 python -m mycobot_vlm_grasp.main --command "把苹果抓起来"
 
-# 弹出 MuJoCo 窗口，实时看抓取全过程
-python -m mycobot_vlm_grasp.main --viewer --command "把红色的方块抓起来"
+# 不弹窗口（后台跑、批量试验、SSH 远程）
+python -m mycobot_vlm_grasp.main --no-viewer --command "把红色的方块抓起来"
 
 # 随机化批量试验（方块位置 ±15 mm + 随机偏航）
 python -m mycobot_vlm_grasp.main --command "抓取绿色方块" --trials 20 --output ../work/trials.json
