@@ -83,6 +83,7 @@ class MujocoGraspEnv:
             self.model.vis.map.znear = znear_m / float(self.model.stat.extent)
 
         self.renderer = mujoco.Renderer(self.model, self.height, self.width)
+        self.step_observer = None  # 可选的物理步前只读回调
 
         # 可选的可视化窗口（mujoco.viewer.launch_passive），由 attach_viewer 注入
         self.viewer = None
@@ -120,6 +121,8 @@ class MujocoGraspEnv:
 
     def step(self, n: int = 1) -> None:
         for _ in range(int(n)):
+            if self.step_observer is not None:
+                self.step_observer(self.model, self.data)
             mujoco.mj_step(self.model, self.data)
             if self.viewer is None:
                 continue

@@ -82,6 +82,12 @@ class VlmGraspPipeline:
         # 本次运行的生效放置区（视觉估计），None 表示用场景 geom
         self.active_zone: tuple[np.ndarray, np.ndarray] | None = None
         self.zone_source = "场景 geom"
+        self.motion_phase = ""
+        self.motion_goal = None
+
+    def _trace_stage(self, phase, goal=None):
+        self.motion_phase = phase
+        self.motion_goal = goal
 
     # ------------------------------------------------------------ 场景工具
 
@@ -304,6 +310,7 @@ class VlmGraspPipeline:
 
         # 1) 带物回待机位：验证"抓取 -> 初始位置 -> 放置"这条路线
         if bool(cfg.get("via_home", True)):
+            self._trace_stage("VIA_HOME")
             t0 = time.time()
             self.executor.move_joints(home, duration=float(cfg.get("via_home_duration", 2.0)), log=log)
             steps["place_via_home_s"] = time.time() - t0
@@ -330,11 +337,13 @@ class VlmGraspPipeline:
             f"放置 TCP {np.round(T_place[:3, 3], 4)}")
 
         # 3) 预放置
+        self._trace_stage("TRANSFER", T_pre)
         t0 = time.time()
         self.executor.move_joints(q_pre, log=log)
         steps["place_transfer_s"] = time.time() - t0
 
         # 4) 直线下降
+        self._trace_stage("LOWER", T_place)
         t0 = time.time()
         lower_ok = self.executor.move_cartesian(
             T_place, speed=float(cfg.get("lower_speed", 0.02)), log=log
@@ -345,6 +354,7 @@ class VlmGraspPipeline:
             return False, float("nan"), steps
 
         # 5) 松爪并等待物体落稳
+        self._trace_stage("RELEASE", T_place)
         t0 = time.time()
         self._open_gripper_gradually(log=log)
         self.env.simulate(float(cfg.get("settle_s", 0.6)))
@@ -357,10 +367,12 @@ class VlmGraspPipeline:
             f"夹爪{'已张开' if released else '仍闭合'} -> {'入区' if inside else '未完全入区'}")
 
         # 6) 撤离并回待机
+        self._trace_stage("RETREAT", T_pre)
         t0 = time.time()
         self.executor.move_cartesian(
             T_pre, speed=float(cfg.get("lower_speed", 0.02)) * 1.5, log=log
         )
+        self._trace_stage("HOME")
         self.executor.move_joints(home, duration=float(cfg.get("via_home_duration", 2.0)), log=log)
         self.env.simulate(0.4)
         steps["place_retreat_s"] = time.time() - t0
@@ -382,6 +394,7 @@ class VlmGraspPipeline:
     def run(self, command: str, log=print, tag: str = "", *, seed: int | None = None,
             place: bool | None = None) -> TrialResult:
         t0 = time.time()
+        self._trace_stage("")
         self.active_zone = None
         self.zone_source = "场景 geom"
         seed, positions = self.prepare_scene(seed, log)
@@ -553,10 +566,14 @@ class VlmGraspPipeline:
         z_before = float(self.env.object_position(object_name)[2])
 
         # 7. 执行：待机 -> 预抓取 -> 直线下探 -> 闭合 -> 抬升
+        pregrasp = T_grasp.copy()
+        pregrasp[:3, 3] -= T_grasp[:3, 2] * float(self.cfg["grasp"]["pregrasp_height"])
+        self._trace_stage("PREGRASP", pregrasp)
         t_step = time.time()
         self.executor.move_joints(q_pre, log=log)
         result.steps["move_to_pregrasp_s"] = time.time() - t_step
 
+        self._trace_stage("APPROACH", T_grasp)
         t_step = time.time()
         descend_ok = self.executor.move_cartesian(T_grasp, log=log)
         result.steps["descend_s"] = time.time() - t_step
@@ -566,10 +583,12 @@ class VlmGraspPipeline:
             log(f"[失败] {result.failure_reason}")
             return result
 
+        self._trace_stage("CLOSE", T_grasp)
         t_step = time.time()
         self._close_gripper_gradually(log=log)
         result.steps["close_gripper_s"] = time.time() - t_step
 
+        self._trace_stage("LIFT", lift_target)
         t_step = time.time()
         lift_ok = self.executor.move_cartesian(lift_target, log=log)
         self.env.simulate(0.4)
@@ -607,6 +626,7 @@ class VlmGraspPipeline:
             result.success = result.success and placed
 
         # 9. 回待机
+        self._trace_stage("HOME")
         home = np.array(self.cfg["robot"]["home_qpos"], dtype=float)
         self.executor.move_joints(home, duration=1.5)
         result.wall_time_s = time.time() - t0
